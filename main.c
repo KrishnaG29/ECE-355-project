@@ -401,7 +401,7 @@ main(int argc, char* argv[])
 
 // ADC, DAC, frequency measurement, button and timer functions.
 
-void myGPIOA_Init(void)
+void myGPIOA_Init(void) //sets PA1 to analog mode
 {
     RCC->AHBENR |= RCC_AHBENR_GPIOAEN;
     (void)RCC->AHBENR;
@@ -411,7 +411,7 @@ void myGPIOA_Init(void)
     GPIOA->PUPDR &= ~GPIO_PUPDR_PUPDR4;
 }
 
-void myADC_Init(void)
+void myADC_Init(void) // turns the ADC on and calibrates it
 {
     RCC->APB2ENR |= RCC_APB2ENR_ADCEN;
     (void)RCC->APB2ENR;
@@ -438,7 +438,7 @@ void myADC_Init(void)
     while ((ADC1->ISR & ADC_ISR_ADRDY) == 0);
 }
 
-uint16_t myADC_Read(void)
+uint16_t myADC_Read(void) //polling happens, and then it returns the number
 {
     while ((ADC1->CR & ADC_CR_ADSTART) != 0)
     {
@@ -451,7 +451,7 @@ uint16_t myADC_Read(void)
     return (uint16_t)(ADC1->DR & 0x0FFFU);
 }
 
-void myDAC_Init(void)
+void myDAC_Init(void) //switches the DAC on once at startup
 {
     RCC->APB1ENR |= RCC_APB1ENR_DACEN;
     (void)RCC->APB1ENR;
@@ -465,12 +465,12 @@ void myDAC_Init(void)
     }
 }
 
-void myDAC_Write(uint16_t value)
+void myDAC_Write(uint16_t value) //sets the voltage on PA4 that drives the optocoupler, so without Init the Write does nothing and without Write the 555 never hears the knob.
 {
     DAC->DHR12R1 = value & 0x0FFFU;
 }
 
-void myPot_Update(uint16_t adcValue)
+void myPot_Update(uint16_t adcValue) //turns the ADC's raw 0 to 4095 number into the resistance in ohms shown on the "R:" line
 {
     uint64_t numerator = (uint64_t)adcValue * ADC_REFERENCE_MV * POT_TOTAL_OHMS;
     uint64_t denominator = 4095ULL * POT_SUPPLY_MV;
@@ -481,7 +481,7 @@ void myPot_Update(uint16_t adcValue)
     potAtLimit = (adcValue >= 4095U && POT_SUPPLY_MV > ADC_REFERENCE_MV);
 }
 
-void myFrequency_Stop(void)
+void myFrequency_Stop(void) //shuts down a measurement cleanly by disabling the PB2/PB3 interrupts, stopping TIM2 and clearing any leftover pending flags
 {
     EXTI->IMR &= ~FREQUENCY_LINES;
     TIM2->CR1 &= ~TIM_CR1_CEN;
@@ -491,7 +491,7 @@ void myFrequency_Stop(void)
     NVIC_ClearPendingIRQ(TIM2_IRQn);
 }
 
-void myFrequency_Init(void)
+void myFrequency_Init(void) //the one-time setup that wires PB2/PB3 to rising-edge interrupts and configures TIM2 as a 48 MHz stopwatch with a 1-second timeout, so myFrequency_Start only has to switch the measurement on.
 {
     RCC->AHBENR |= RCC_AHBENR_GPIOBEN;
     RCC->APB2ENR |= RCC_APB2ENR_SYSCFGCOMPEN;
@@ -527,7 +527,7 @@ void myFrequency_Init(void)
     NVIC_EnableIRQ(TIM2_IRQn);
 }
 
-void myFrequency_Start(void)
+void myFrequency_Start(void) //begins one measurement: it resets the state and counter, locks in which input (PB2 generator or PB3 555) to measure, then starts TIM2 and enables that pin's interrupt, all with interrupts briefly off so nothing can interrupt the setup.
 {
     uint32_t irqState = __get_PRIMASK();
     __disable_irq();
@@ -541,7 +541,7 @@ void myFrequency_Start(void)
     __set_PRIMASK(irqState);
 }
 
-void EXTI2_3_IRQHandler(void)
+void EXTI2_3_IRQHandler(void) //runs automatically on each rising edge of the selected pin (PB2 or PB3), recording the TIM2 count on the first edge and subtracting on the second to get the ticks per cycle, or flagging a timeout if TIM2 has already overflowed.
 {
     uint32_t line = measuredSource == 0U ? (1U << 2) : (1U << 3);
     if ((EXTI->PR & EXTI->IMR & line) == 0U) return;
@@ -565,7 +565,7 @@ void EXTI2_3_IRQHandler(void)
     }
 }
 
-void TIM2_IRQHandler(void)
+void TIM2_IRQHandler(void) //is the timeout backstop: if TIM2 overflows (1 second passes) before two edges arrive, it stops the measurement and marks it as a timeout
 {
     if ((TIM2->SR & TIM_SR_UIF) != 0U)
     {
@@ -575,7 +575,7 @@ void TIM2_IRQHandler(void)
     }
 }
 
-void myButton_Init(void)
+void myButton_Init(void) // sets up the USER button on PA0 as pulled-down input that triggers a rising-edge interrupt (EXTI0)
 {
     RCC->AHBENR  |= RCC_AHBENR_GPIOAEN;
     RCC->APB2ENR |= RCC_APB2ENR_SYSCFGCOMPEN;
@@ -594,7 +594,7 @@ void myButton_Init(void)
     EXTI->IMR |= (1U << 0);
 }
 
-void EXTI0_1_IRQHandler(void)
+void EXTI0_1_IRQHandler(void) //runs on a USER button press: it toggles the source between generator and 555, updates the LEDs, cancels the measurement in progress, and disables its own interrupt until the button is released so contact bounce can't trigger it repeatedly.
 {
     if ((EXTI->PR & EXTI->IMR & (1U << 0)) != 0U)
     {
@@ -608,7 +608,7 @@ void EXTI0_1_IRQHandler(void)
     }
 }
 
-void myButton_Service(void)
+void myButton_Service(void) //is the debounce re-arm step called from the main loop: once the button has read as released on two checks in a row, it clears the pending flag and turns the button interrupt back on so the next press is detected.
 {
     static uint8_t releasedSamples = 0U;
     if ((EXTI->IMR & (1U << 0)) != 0U)
@@ -632,7 +632,7 @@ void myButton_Service(void)
     }
 }
 
-void myTIM3_Init(void)
+void myTIM3_Init(void) //configures TIM3 as a one-shot 1 kHz timer (48 MHz divided by 48000, one tick per millisecond) that delay_ms uses to wait an exact number of milliseconds.
 {
     RCC->APB1ENR |= RCC_APB1ENR_TIM3EN;
     (void)RCC->APB1ENR;
@@ -643,7 +643,7 @@ void myTIM3_Init(void)
     TIM3->DIER = 0;
 }
 
-void delay_ms(uint16_t milliseconds)
+void delay_ms(uint16_t milliseconds) //adds delay
 {
     if (milliseconds == 0U)
     {
@@ -660,7 +660,7 @@ void delay_ms(uint16_t milliseconds)
     TIM3->SR = 0;
 }
 
-void myOLED_GPIO_Init(void)
+void myOLED_GPIO_Init(void) //sets up the display's five pins: PB8 (chip select), PB9 (data/command) and PB11 (reset) as outputs, and PB13/PB15 as SPI2 clock and data, with CS and reset starting high so the screen begins idle.
 {
     RCC->AHBENR |= RCC_AHBENR_GPIOBEN;
     (void)RCC->AHBENR;
@@ -701,7 +701,7 @@ void myOLED_GPIO_Init(void)
 }
 
 // Blue PC8 = signal generator; green PC9 = NE555.
-void myLED_Init(void)
+void myLED_Init(void) //configures PC8 (blue) and PC9 (green) as outputs and calls myLED_Update, so the board lights the LED matching the currently selected source from startup.
 {
     RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
     (void)RCC->AHBENR;
@@ -712,7 +712,7 @@ void myLED_Init(void)
     myLED_Update();
 }
 
-void myLED_Update(void)
+void myLED_Update(void) //toggles the blue or green light
 {
     if (selectedSource == 0)
         GPIOC->BSRR = (1U << 8) | (1U << 25);
@@ -725,7 +725,7 @@ void myLED_Update(void)
 //
 
 
-void refresh_OLED( void )
+void refresh_OLED( void ) //builds the four text rows (resistance, frequency or status, source, ADC-limit warning) from the latest measurements and draws them on the screen, then waits 100 ms before returning.
 {
     char Buffer[17];
     uint8_t source = selectedSource;
@@ -756,7 +756,7 @@ void refresh_OLED( void )
 }
 
 
-void oled_Write_Cmd( unsigned char cmd )
+void oled_Write_Cmd( unsigned char cmd ) //sends one byte to the display as an instruction rather than picture data, by pulling D/C low and chip select low around the transfer.
 {
     GPIOB->BSRR = (1U << 8);  // CS = 1
     GPIOB->BRR  = (1U << 9);  // DC = 0: command
@@ -765,7 +765,7 @@ void oled_Write_Cmd( unsigned char cmd )
     GPIOB->BSRR = (1U << 8);  // CS = 1
 }
 
-void oled_Write_Data( unsigned char data )
+void oled_Write_Data( unsigned char data ) //sends one byte to the display as picture data (one column of 8 pixels), by setting D/C high and pulling chip select low around the transfer.
 {
     GPIOB->BSRR = (1U << 8);  // CS = 1
     GPIOB->BSRR = (1U << 9);  // DC = 1: data
@@ -775,7 +775,7 @@ void oled_Write_Data( unsigned char data )
 }
 
 
-void oled_Write( unsigned char Value )
+void oled_Write( unsigned char Value ) //is the low-level routine that physically shifts one byte out over SPI2 and waits until the last bit has left, so chip select can be raised safely afterward.
 {
     while ((SPI2->SR & SPI_SR_TXE) == 0) {}
     HAL_SPI_Transmit(&SPI_Handle, &Value, 1, HAL_MAX_DELAY);
@@ -784,7 +784,7 @@ void oled_Write( unsigned char Value )
 }
 
 
-void oled_config( void )
+void oled_config( void ) //brings the display to life at startup by configuring SPI2, resetting the screen, sending the setup commands, and blanking all 8 pages so it begins clean.
 {
     RCC->APB1ENR |= RCC_APB1ENR_SPI2EN;
     (void)RCC->APB1ENR;
@@ -831,7 +831,7 @@ void oled_config( void )
 
 
 
-void oled_PrintLine(uint8_t page, const char *text)
+void oled_PrintLine(uint8_t page, const char *text) //writes one 16-character line of text onto a chosen strip of the screen by sending each letter's font bytes, and skips the work if that row hasn't changed since last time.
 {
     char line[17];
     if (page >= 8 || text == NULL) return;
