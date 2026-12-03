@@ -821,7 +821,7 @@ void oled_config( void ) //brings the display to life at startup by configuring 
     for (unsigned int page = 0; page < 8; page++)
     {
         oled_Write_Cmd(0xB0 | page);
-        oled_Write_Cmd(0x00);
+        oled_Write_Cmd(0x02);
         oled_Write_Cmd(0x10);
         for (unsigned int column = 0; column < 128; column++)
             oled_Write_Data(0x00);
@@ -840,7 +840,7 @@ void oled_PrintLine(uint8_t page, const char *text) //writes one 16-character li
     if (strcmp(previousLine[page], line) == 0) return;
 
     oled_Write_Cmd(0xB0 | page);
-    oled_Write_Cmd(0x00);
+    oled_Write_Cmd(0x02);
     oled_Write_Cmd(0x10);
 
     for (unsigned int i = 0; i < 16; i++)
