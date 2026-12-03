@@ -451,7 +451,7 @@ uint16_t myADC_Read(void) //polling happens, and then it returns the number
     return (uint16_t)(ADC1->DR & 0x0FFFU);
 }
 
-void myDAC_Init(void) //switches the DAC on once at startup
+void myDAC_Init(void) //turns on the DAC clock, resets it, preloads 0 and enables channel 1 (PA4)
 {
     RCC->APB1ENR |= RCC_APB1ENR_DACEN;
     (void)RCC->APB1ENR;
